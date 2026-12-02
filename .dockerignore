@@ -1,4 +1,5 @@
 # Docker ignore file
+.venv/
 venv/
 __pycache__/
 *.pyc
@@ -24,3 +25,7 @@ Thumbs.db
 
 # GitHub Pages (not needed in Docker)
 docs/
+
+# Multi-account config and service-account keys (mount at runtime)
+data/
+.env

@@ -1,0 +1,16 @@
+# MCP + multi-account deployment (builds this fork from source).
+#   cp .env.example .env && edit
+#   mkdir -p data && cp accounts.example.json data/accounts.json && edit; put SA keys in data/
+#   docker compose up -d --build
+services:
+  gmail-cleaner:
+    build: ..
+    image: gmail-cleaner-mcp:local
+    env_file: .env
+    environment:
+      - ACCOUNTS_FILE=/app/data/accounts.json
+    ports:
+      - "8766:8766"  # Web UI + /mcp on the LAN; the tunnel needs no open ports
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

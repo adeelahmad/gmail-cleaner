@@ -20,6 +20,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 from app.core import settings, state
+from app.services import accounts
 from app.services.auth_handlers import OAuthCallbackHandler
 
 logger = logging.getLogger(__name__)
@@ -182,12 +183,29 @@ def _get_credentials_path() -> str | None:
     return None
 
 
+def _get_delegated_service(email: str):
+    """Gmail service impersonating a Workspace user via a service account.
+
+    Leaves state.current_user alone: that belongs to the web UI's OAuth login.
+    """
+    try:
+        creds = accounts.get_delegated_credentials(email)
+        return build("gmail", "v1", credentials=creds, cache_discovery=False), None
+    except Exception as e:
+        logger.error(f"Service account auth failed for {email}: {e}")
+        return None, f"Service account auth failed for {email}: {e}"
+
+
 def get_gmail_service():
     """Get authenticated Gmail API service.
 
     Returns:
         tuple: (service, error_message) - service is None if auth needed
     """
+    delegated_email = accounts.active_account.get()
+    if delegated_email:
+        return _get_delegated_service(delegated_email)
+
     creds = None
 
     if os.path.exists(settings.token_file):

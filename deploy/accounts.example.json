@@ -1,0 +1,7 @@
+{
+  "accounts": [
+    {"email": "alice@acme.com", "service_account": "acme-sa.json"},
+    {"email": "bob@acme.com", "service_account": "acme-sa.json"},
+    {"email": "carol@other-workspace.org", "service_account": "other-sa.json"}
+  ]
+}

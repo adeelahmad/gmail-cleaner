@@ -31,3 +31,7 @@ coverage.xml
 
 # GitHub Copilot instructions (user specific)
 .github/copilot-instructions.md
+
+# Multi-account config and service-account keys
+data/
+.tmp/

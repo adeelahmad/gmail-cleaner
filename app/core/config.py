@@ -47,6 +47,19 @@ class Settings(BaseSettings):
     credentials_file: str = "credentials.json"
     token_file: str = "token.json"
 
+    accounts_file: str = Field(
+        default="data/accounts.json",
+        description="Mailbox -> service-account-key map for multi-account MCP access",
+    )
+    mcp_auth_token: str | None = Field(
+        default=None,
+        description="Bearer token required on /mcp. MCP is disabled when unset.",
+    )
+    tunnel_expose_ui: bool = Field(
+        default=False,
+        description="Serve the web UI to requests arriving through Cloudflare (it has no login)",
+    )
+
     def __init__(self, **kwargs):
         """Initialize settings and auto-detect data directory for token persistence."""
         super().__init__(**kwargs)

@@ -26,8 +26,11 @@ def main():
     print("=" * 60)
 
     # Check for credentials (file or environment variable)
-    has_creds = os.path.exists(settings.credentials_file) or os.environ.get(
-        "GOOGLE_CREDENTIALS"
+    # Service-account mailboxes (accounts.json) work without OAuth credentials
+    has_creds = (
+        os.path.exists(settings.credentials_file)
+        or os.environ.get("GOOGLE_CREDENTIALS")
+        or os.path.exists(settings.accounts_file)
     )
 
     if not has_creds:
@@ -41,7 +44,9 @@ def main():
         print("\nExiting. Please add credentials.json and try again.")
         return
 
-    print(f"\n{settings.credentials_file} found!")
+    print("\nCredentials found!")
+    if settings.mcp_auth_token:
+        print(f"MCP endpoint: http://localhost:{os.environ.get('PORT', settings.port)}/mcp")
 
     port = int(os.environ.get("PORT", settings.port))
 

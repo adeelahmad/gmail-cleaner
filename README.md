@@ -205,6 +205,51 @@ uv run python main.py
 The app opens at http://localhost:8766
 
 
+## MCP Server (AI agents) + Multiple Workspace Inboxes
+
+The app can expose its cleanup operations as an [MCP](https://modelcontextprotocol.io) server at `/mcp` (streamable HTTP), so Claude or another MCP client can scan, trash, archive, label and unsubscribe across several inboxes.
+
+**Tools:** `list_accounts`, `get_unread_count`, `scan_subscriptions`, `unsubscribe`, `scan_senders`, `trash_from_senders`, `archive_senders`, `mark_read`, `mark_important`, `list_labels`, `create_label`, `delete_label`, `label_senders`. Each tool that touches a mailbox takes an `account` argument.
+
+### Enable it
+
+Set `MCP_AUTH_TOKEN` (e.g. `openssl rand -hex 32`). Clients must send `Authorization: Bearer <token>`. When the variable is unset, `/mcp` does not exist.
+
+```bash
+claude mcp add --transport http gmail-cleaner https://gmail-mcp.example.com/mcp \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
+```
+
+### Multiple inboxes with service accounts (Google Workspace)
+
+Workspace mailboxes are accessed through a service account with **domain-wide delegation**, so no per-user browser login is needed:
+
+1. In Google Cloud: create a service account, enable the Gmail API, and download a JSON key.
+2. In the Workspace Admin console → Security → API controls → Domain-wide delegation: add the service account's **client ID** with scopes
+   `https://www.googleapis.com/auth/gmail.readonly,https://www.googleapis.com/auth/gmail.modify`.
+3. List the mailboxes in `data/accounts.json` (relative key paths resolve next to that file). Use one key per Workspace; separate Workspaces each get their own key:
+
+```json
+{
+  "accounts": [
+    {"email": "alice@acme.com", "service_account": "acme-sa.json"},
+    {"email": "carol@other-workspace.org", "service_account": "other-sa.json"}
+  ]
+}
+```
+
+The file is re-read on every call, so you can add mailboxes without a restart. The `default` account is still the web UI's OAuth login. Domain-wide delegation does not work for personal @gmail.com accounts, which must use `default`.
+
+### Built-in Cloudflare tunnel
+
+The Docker image includes `cloudflared`. Set `TUNNEL_TOKEN` (a named tunnel whose public hostname points to `http://localhost:8766`), or set `CLOUDFLARE_QUICK_TUNNEL=true` to get a temporary `*.trycloudflare.com` URL that appears in the logs. Only `/mcp` is served through the tunnel, because the web UI has no login. Set `TUNNEL_EXPOSE_UI=true` only if Cloudflare Access protects the hostname.
+
+### Deploy
+
+See [`deploy/`](deploy/): `cp .env.example .env`, fill it in, put `accounts.json` and keys in `deploy/data/`, then run `docker compose up -d --build`.
+
+Note: MCP calls run one at a time. Avoid running bulk operations from the web UI at the same moment, because both share the same progress state.
+
 ## FAQ
 
 **Q: Why do I need to create my own Google Cloud project?**  

@@ -12,9 +12,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core import settings
 from app.api import status_router, actions_router
+from app.mcp_server import build_mcp_app, mcp
 
 templates = Jinja2Templates(directory="templates")
 
@@ -117,9 +121,39 @@ async def lifespan(app: FastAPI):
     """Application lifespan - startup and shutdown events."""
     # Startup
     print(f"{settings.app_name} v{settings.app_version} starting...")
-    yield
+    if getattr(app.state, "mcp_enabled", False):
+        async with mcp.session_manager.run():
+            yield
+    else:
+        yield
     # Shutdown
     print("Shutting down...")
+
+
+class TunnelGuard:
+    """Only /mcp is reachable through Cloudflare unless TUNNEL_EXPOSE_UI is set.
+
+    The web UI has no login of its own. Cloudflare adds cf-connecting-ip to every
+    proxied request, so its presence marks traffic from the tunnel; LAN requests
+    are unaffected.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] in ("http", "websocket")
+            and not settings.tunnel_expose_ui
+            and scope["path"] != "/mcp"
+            and any(k == b"cf-connecting-ip" for k, _ in scope["headers"])
+        ):
+            response = PlainTextResponse(
+                "Only /mcp is served through the tunnel", status_code=403
+            )
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 def create_app() -> FastAPI:
@@ -134,12 +168,21 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
+    app.add_middleware(TunnelGuard)
+
     # Mount static files
     app.mount("/static", StaticFiles(directory="static"), name="static")
 
     # Include API routers
     app.include_router(status_router)
     app.include_router(actions_router)
+
+    mcp_app = build_mcp_app()
+    app.state.mcp_enabled = mcp_app is not None
+    if mcp_app is not None:
+        # A Route, not a Mount: a Mount answers "/mcp" with a redirect to "/mcp/",
+        # which breaks POSTs behind TLS-terminating proxies.
+        app.router.routes.append(Route("/mcp", endpoint=mcp_app))
 
     # HTML routes
     @app.get("/", include_in_schema=False)
